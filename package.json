@@ -1,19 +1,25 @@
 {
   "name": "marvel-ai",
-  "version": "1.0.0",
-  "description": "MARVEL AI — An immersive Marvel Avengers-themed AI chatbot by Divyansh Khatter",
+  "version": "2.0.0",
+  "description": "Comic-book styled AI chat assistant by Divyansh Khatter",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "node --watch server.js",
+    "vendor": "cp node_modules/three/build/three.module.js node_modules/three/build/three.core.js node_modules/marked/lib/marked.esm.js node_modules/dompurify/dist/purify.es.mjs public/vendor/ && sed \"s#from 'three'#from './three.module.js'#\" node_modules/three/examples/jsm/environments/RoomEnvironment.js > public/vendor/RoomEnvironment.js"
   },
   "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.18.3",
-    "openai": "^4.47.1"
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "helmet": "^8.3.0",
+    "openai": "^7.71.0"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "devDependencies": {
-    "nodemon": "^3.1.0"
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.1",
+    "three": "^0.187.0"
   }
 }

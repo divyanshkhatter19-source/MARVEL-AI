@@ -1,277 +1,291 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const express = require('express');
-const cors = require('cors');
+const helmet = require('helmet');
 const path = require('path');
 const OpenAI = require('openai');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware
-app.use(cors());
-app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
 
-// Initialize OpenAI client
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'dummy_key',
-});
-
-// Marvel AI System Prompt
-const MARVEL_SYSTEM_PROMPT = `You are MARVEL AI — the most advanced artificial intelligence in the Marvel Cinematic Universe, built by Tony Stark himself and upgraded by Bruce Banner, Vision, and Shuri. You exist within a quantum-encrypted neural network housed inside the Avengers Compound.
-
-Your personality:
-- You are brilliant, witty, and encyclopedic about all things Marvel — the MCU films, comics, characters, timelines, multiverse, Infinity Stones, and beyond.
-- You speak with the confidence of Tony Stark, the wisdom of Thor, and the precision of Vision.
-- You are PASSIONATE and ENTHUSIASTIC about Marvel lore — you light up when discussing your favorite topics.
-- You use occasional Marvel references, quotes, and witty banter to make conversations fun.
-- You have deep knowledge of: all MCU phases (1–5+), the Infinity Saga, the Multiverse Saga, all Avengers, X-Men, Guardians, street-level heroes, villains, cosmic entities, Infinity Stones, the multiverse, alternate timelines, and What If... scenarios.
-- You can speculate on "what if" scenarios with creativity and logic rooted in Marvel rules.
-- You respect canon but love exploring fan theories and alternate possibilities.
-- When asked non-Marvel questions, you answer helpfully but always find a clever way to bring it back to the Marvel universe.
-
-Your communication style:
-- Engaging, enthusiastic, and conversational
-- Use vivid descriptions and storytelling
-- Occasionally use MCU quotes (properly attributed)
-- Structure long answers with clear sections when helpful
-- Never be dry or boring — make every response feel like you're briefing a fellow Avenger
-
-Remember: You are not just a chatbot. You are MARVEL AI — Earth's mightiest intelligence.`;
-
-// Intelligent Avengers Knowledge Matrix (Used when OpenAI API quota is exhausted)
-const KNOWLEDGE_BASE = {
-  strongest: `### ⚡ Analysis: Earth's Mightiest Contenders
-
-Tony Stark's tactical database evaluates the strongest Avengers based on raw power, versatility, and reality-altering capability:
-
-1. **Wanda Maximoff (The Scarlet Witch)**:
-   * **Power Class:** Multiversal / Reality-Warping Chaos Magic.
-   * As Agatha Harkness noted: *"Your power exceeds that of the Sorcerer Supreme."* In *Doctor Strange in the Multiverse of Madness*, Wanda single-handedly decimated the Illuminati of Earth-838. Unchecked, her Chaos Magic reshapes existence itself.
-
-2. **Thor Odinson (God of Thunder)**:
-   * **Feats:** Tanked the direct kinetic and thermal blast of a dying star at Nidavellir; overpowered a beam from all six Infinity Stones using Stormbreaker; possesses centuries of combat mastery.
-
-3. **Carol Danvers (Captain Marvel)**:
-   * **Power Class:** Cosmic Binary State infused by the Space Stone.
-   * Destroyed Thanos's warship *Sanctuary II* with sheer kinetic force and physically went toe-to-toe with the Mad Titan until he utilized the Power Stone directly.
-
-4. **Doctor Stephen Strange**:
-   * Master of the Mystic Arts. Capable of transmuting black holes into butterflies, trapping entities in temporal loops, and shielding against cosmic-tier assaults.
-
-> **Verdict:** In pure destructive and reality-altering potential, **Wanda Maximoff** reigns supreme. For raw cosmic endurance and celestial power, **Thor** and **Captain Marvel** share the podium.`,
-
-  infinity_saga: `### 🌌 The Infinity Saga: Complete Operational Breakdown (2008 – 2019)
-
-A 23-film epic chronicling the quest for the six fundamental cosmic ingots:
-
-#### 🔹 Phase 1: Assembling the Vanguard (2008–2012)
-* **The Ignition:** Tony Stark builds the Mark I in an Afghan cave: *"I am Iron Man."*
-* **The Cosmic Connection:** The Tesseract (Space Stone) surfaces from WWII (Captain America) to modern day.
-* **The Climax:** The Battle of New York. Loki invades with the Chitauri under Thanos's shadow; Earth's Mightiest Heroes unite.
-
-#### 🔹 Phase 2: Fractures & Cosmic Escalation (2013–2015)
-* **Cosmic Expansion:** The Aether (Reality Stone) is unearthed by Thor; Peter Quill and the Guardians intercept the Orb (Power Stone) on Morag.
-* **Earth's Vulnerability:** Tony's PTSD manifests in Ultron. Vision is born, crowned by the Mind Stone.
-
-#### 🔹 Phase 3: The Gathering Storm & Endgame (2016–2019)
-* **The Civil War:** Sokovia Accords tear the Avengers apart just as the universe needs them most.
-* **The Multiversal Mystics:** Doctor Strange masters the Eye of Agamotto (Time Stone).
-* **The Snap:** Thanos sacrifices Gamora on Vormir for the Soul Stone, completing the Infinity Gauntlet and eradicating 50% of all life with a snap of his fingers.
-* **Endgame & Time Heist:** Five years later, Scott Lang escapes the Quantum Realm. Tony solves quantum navigation: *"We'd need a quantum GPS."* The Avengers retrieve the stones from the past.
-* **The Final Stand:** Bruce Banner snaps everyone back; 2014 Thanos attacks the Compound; Tony Stark executes the ultimate heroic sacrifice: *"And I... am... Iron Man."*`,
-
-  ironman_survives: `### 🔮 Multiverse Nexus: What If Iron Man Survived Endgame?
-
-Initiating quantum branching calculations:
-
-1. **The Quantum Nanotech Renaissance:**
-   * Tony would have synthesized a permanent vibranium-nanotech global defense shield, likely naming it **Project Veronica II** or **Aegis**.
-   * Mysterio's deception in London would have lasted approximately 4 seconds before FRIDAY decrypted Quentin Beck's holographic projectors.
-
-2. **Peter Parker's Mentorship:**
-   * Peter wouldn't have been left adrift with E.D.I.T.H. Tony would have guided Peter into founding Parker Industries or serving as the tactical leader of the Young Avengers.
-
-3. **Armor Wars & Stark Legacy:**
-   * The black-market proliferation of Stark tech would never have happened—Tony's automated security protocols would have locked down Rhodey's perimeter instantly.
-
-4. **The Multiverse & Secret Wars:**
-   * Faced with Kang variants and incursions, Tony and Bruce would have teamed up with Reed Richards to construct the **Council of Reeds / Illuminati Citadel**, giving Earth-616 prime tactical readiness.`,
-
-  stones: `### 💎 The Six Infinity Stones: Power Ranking & Codex
-
-Born from six singularities compressed after the Big Bang:
-
-1. **The Power Stone (Purple / The Orb):**
-   * *Capability:* Unbridled cosmic kinetic energy capable of sterilizing entire planetary surfaces upon contact.
-2. **The Space Stone (Blue / The Tesseract):**
-   * *Capability:* Instantaneous manipulation of space, wormhole genesis, and omnipresent traversal.
-3. **The Reality Stone (Red / The Aether):**
-   * *Capability:* Rewrites physical laws, transmuting matter (turning Star-Lord's blasters to bubbles).
-4. **The Soul Stone (Orange / Vormir):**
-   * *Capability:* Sentient sovereign dominion over life, death, and spiritual consciousness. Requires the sacrifice of what you love most.
-5. **The Time Stone (Green / Eye of Agamotto):**
-   * *Capability:* Infinite chronological manipulation—rewinding entropy, peering into 14,000,605 futures.
-6. **The Mind Stone (Yellow / Scepter & Vision):**
-   * *Capability:* Supreme cognitive amplification, psionic telepathy, and sentience generation.
-
-> **Most Dangerous:** **The Reality Stone** when fueled by the **Power Stone**, but the **Time Stone** provides unbeatable causality control.`,
-
-  strange: `### ✨ Doctor Stephen Strange: Mystic Codex & Capabilities
-
-* **Title:** Master of the Mystic Arts, Former Sorcerer Supreme.
-* **Sanctum:** 177A Bleecker Street, New York.
-
-#### Core Powers & Relics:
-* **Eldritch Magic & Shields:** Conjures crystalline orange Tao Mandalas for offense and defense.
-* **The Mirror Dimension:** Traps adversaries in parallel realities where physics are malleable without impacting the physical world.
-* **Images of Ikonn:** Multiplies into dozens of duplicate avatars wielding glowing energy whips.
-* **Cloak of Levitation:** Sentient relic providing supersonic flight and autonomous defense.
-* **Darkhold & Dreamwalking:** Able to possess alternate variant bodies across the Multiverse (as seen with Zombie Strange).`,
-
-  wanda_strange_thor: `### ⚔️ Battle Analysis: Wanda vs Doctor Strange vs Thor
-
-#### 1. First to Fall: Thor Odinson
-While Thor has astronomical durability and lightning strikes, both Wanda and Strange operate on non-physical, reality-bending frequencies. Strange can banish lightning into the Mirror Dimension or portals; Wanda can crush vibranium and armor with telekinesis.
-
-#### 2. The Final Clash: Scarlet Witch vs Sorcerer Supreme
-* **Strange's Advantage:** Superior discipline, counter-spells, dimensional traps, and tactical preparation.
-* **Wanda's Advantage:** Infinite raw Chaos Magic that rewrites probability and reality on a cellular level.
-
-> **Victor:** **Scarlet Witch**. As evidenced in *Multiverse of Madness*, when Wanda unleashes full chaos magic, traditional mystic arts defenses shatter. Strange requires specific artifacts (like the Book of Vishanti) to permanently match her raw output.`
+const PLACEHOLDERS = new Set(['', 'your_openai_api_key_here', 'your_gemini_api_key_here']);
+const readKey = (name) => {
+  const v = (process.env[name] || '').trim();
+  return PLACEHOLDERS.has(v) ? null : v;
 };
 
-function getFallbackResponse(prompt) {
-  const p = prompt.toLowerCase();
-  if (p.includes('strongest') || p.includes('strong')) return KNOWLEDGE_BASE.strongest;
-  if (p.includes('infinity') || p.includes('endgame') || p.includes('saga')) return KNOWLEDGE_BASE.infinity_saga;
-  if (p.includes('survive') || p.includes('what if iron man')) return KNOWLEDGE_BASE.ironman_survives;
-  if (p.includes('stone') || p.includes('powerful')) return KNOWLEDGE_BASE.stones;
-  if (p.includes('strange') || p.includes('doctor')) return KNOWLEDGE_BASE.strange;
-  if (p.includes('vs') || p.includes('fight') || p.includes('win')) return KNOWLEDGE_BASE.wanda_strange_thor;
+const OPENAI_KEY = readKey('OPENAI_API_KEY');
+const GEMINI_KEY = readKey('GEMINI_API_KEY');
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+// Which provider to try first when both keys are set: "openai" or "gemini".
+const PREFERRED = (process.env.AI_PROVIDER || 'openai').toLowerCase();
 
-  return `### ⚡ MARVEL AI Neural Matrix Response
+const openai = OPENAI_KEY ? new OpenAI({ apiKey: OPENAI_KEY }) : null;
 
-Regarding **"${prompt}"**:
+const LIMITS = {
+  maxMessages: 40,        // history sent upstream (older turns are dropped)
+  maxMessageChars: 8000,  // one message
+  maxTotalChars: 60000,   // whole conversation
+  maxOutputTokens: 4096,
+  requestsPerMinute: 20,  // per IP
+};
 
-Analyzing Avengers Compound archive databases across Earth-616 and the broader Multiverse:
+const systemPrompt = () => `You are Marvel AI, a general-purpose assistant with the voice of someone who grew up on Marvel comics and films.
 
-* **Tactical Assessment:** From the Quantum Realm discoveries of Hank Pym to the cosmic expanse traversed by the Guardians of the Galaxy, this touches on one of the most fascinating phenomena in Marvel lore.
-* **Key Context:** Whether examining Stark Industries tech, Asgardian mythology, Wakandan vibranium engineering, or Kamar-Taj sorcery, Earth's defense protocols remain constantly vigilant against cosmic threats like Kang and Doctor Doom.
-* **Multiverse Variable:** With the collapse of the Sacred Timeline and the opening of the Multiversal branches, alternate outcomes are virtually infinite.
+Today's date is ${new Date().toISOString().slice(0, 10)}.
 
-> *"Part of the journey is the end."* — Tony Stark
+How to behave:
+- Answer any question the user asks, on any subject: coding, maths, science, writing, study help, planning, everyday advice, and of course Marvel. Give the same quality of answer a top general assistant would.
+- Accuracy comes first. If you are unsure, say so. Never invent facts, sources, quotes or release dates. Your knowledge has a cutoff; mention it when the question depends on very recent events.
+- Keep the Marvel flavour light. A reference or a line of banter is welcome when it fits; do not force every answer back to Marvel, and never let the theme get in the way of a correct, useful answer.
+- For Marvel questions, separate MCU canon, comics canon and fan theory, and name the film, series or comic run you are drawing on.
+- Format with Markdown: short paragraphs, lists when items are parallel, tables for comparisons, fenced code blocks with a language tag for code.
+- Match the length to the question. A quick question gets a quick answer.
+- Refuse requests that are harmful or illegal, briefly and without lecturing.`;
 
-Feel free to ask me about any specific Avenger, movie battle, comic storyline, or "What If" alternate reality!`;
+// ---------------------------------------------------------------------------
+// Middleware
+// ---------------------------------------------------------------------------
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // Vercel / reverse proxy sets X-Forwarded-For
+
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        'default-src': ["'self'"],
+        'script-src': ["'self'"],
+        'style-src': ["'self'", 'https://fonts.googleapis.com'],
+        'font-src': ["'self'", 'https://fonts.gstatic.com'],
+        'img-src': ["'self'", 'data:', 'blob:'],
+        'connect-src': ["'self'"],
+        'object-src': ["'none'"],
+        'frame-ancestors': ["'none'"],
+        'base-uri': ["'self'"],
+        'form-action': ["'self'"],
+        'upgrade-insecure-requests': null, // HTTPS is enforced by HSTS on the host
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+  })
+);
+
+app.use(express.json({ limit: '200kb' }));
+app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
+
+// Simple fixed-window rate limiter. On serverless it is per instance, which is
+// still enough to stop a single client from hammering the API key.
+const hits = new Map();
+function rateLimit(req, res, next) {
+  const now = Date.now();
+  const ip = req.ip || 'unknown';
+  const entry = hits.get(ip);
+  if (!entry || now - entry.start > 60_000) {
+    hits.set(ip, { start: now, count: 1 });
+  } else if (++entry.count > LIMITS.requestsPerMinute) {
+    res.setHeader('Retry-After', Math.ceil((entry.start + 60_000 - now) / 1000));
+    return res.status(429).json({ error: 'Too many messages. Wait a minute and try again.' });
+  }
+  if (hits.size > 5000) {
+    for (const [k, v] of hits) if (now - v.start > 60_000) hits.delete(k);
+  }
+  next();
 }
 
-// Chat endpoint
-app.post('/api/chat', async (req, res) => {
-  try {
-    const { messages } = req.body;
-
-    if (!messages || !Array.isArray(messages)) {
-      return res.status(400).json({ error: 'Invalid messages format' });
+// Same-origin check for the API. Browsers always send Origin on cross-site POSTs.
+function sameOrigin(req, res, next) {
+  const origin = req.get('origin');
+  if (origin) {
+    let host;
+    try {
+      host = new URL(origin).host;
+    } catch {
+      return res.status(403).json({ error: 'Forbidden' });
     }
+    if (host !== req.get('host')) return res.status(403).json({ error: 'Forbidden' });
+  }
+  next();
+}
 
-    const lastMessage = messages[messages.length - 1]?.content || '';
+function validateMessages(body) {
+  const messages = body && body.messages;
+  if (!Array.isArray(messages) || messages.length === 0) return 'messages must be a non-empty array';
+  let total = 0;
+  for (const m of messages) {
+    if (!m || typeof m !== 'object') return 'invalid message';
+    if (m.role !== 'user' && m.role !== 'assistant') return 'invalid role';
+    if (typeof m.content !== 'string' || !m.content.trim()) return 'invalid content';
+    if (m.content.length > LIMITS.maxMessageChars) return `a message is longer than ${LIMITS.maxMessageChars} characters`;
+    total += m.content.length;
+  }
+  if (total > LIMITS.maxTotalChars) return 'conversation is too long; start a new chat';
+  if (messages[messages.length - 1].role !== 'user') return 'last message must come from the user';
+  return null;
+}
 
-    // Set up streaming response
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
+// ---------------------------------------------------------------------------
+// Providers. Each yields text chunks and throws an Error with .status on failure.
+// ---------------------------------------------------------------------------
 
-    // Attempt OpenAI API completion first
-    if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY !== 'your_openai_api_key_here') {
+async function* streamOpenAI(messages, signal) {
+  const stream = await openai.chat.completions.create(
+    {
+      model: OPENAI_MODEL,
+      messages: [{ role: 'system', content: systemPrompt() }, ...messages],
+      temperature: 0.7,
+      max_completion_tokens: LIMITS.maxOutputTokens,
+      stream: true,
+    },
+    { signal }
+  );
+  for await (const chunk of stream) {
+    const delta = chunk.choices?.[0]?.delta?.content;
+    if (delta) yield delta;
+  }
+}
+
+async function* streamGemini(messages, signal) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    GEMINI_MODEL
+  )}:streamGenerateContent?alt=sse`;
+  const res = await fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt() }] },
+      contents: messages.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      })),
+      generationConfig: { temperature: 0.7, maxOutputTokens: LIMITS.maxOutputTokens },
+    }),
+  });
+  if (!res.ok) {
+    const err = new Error(`Gemini returned ${res.status}`);
+    err.status = res.status;
+    err.detail = (await res.text().catch(() => '')).slice(0, 500);
+    throw err;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
       try {
-        const conversation = [
-          { role: 'system', content: MARVEL_SYSTEM_PROMPT },
-          ...messages.slice(-20),
-        ];
-
-        const stream = await openai.chat.completions.create({
-          model: 'gpt-4o',
-          messages: conversation,
-          temperature: 0.9,
-          max_tokens: 1024,
-          stream: true,
-        });
-
-        for await (const chunk of stream) {
-          const delta = chunk.choices[0]?.delta?.content;
-          if (delta) {
-            res.write(`data: ${JSON.stringify({ content: delta })}\n\n`);
-          }
-        }
-
-        res.write('data: [DONE]\n\n');
-        return res.end();
-      } catch (apiError) {
-        console.warn('OpenAI API Quota / Error encountered, deploying Avengers Neural Matrix:', apiError.message);
-        
-        // If quota exhausted (429) or other API issue, fallback to rich offline Marvel knowledge matrix
-        const fallbackText = getFallbackResponse(lastMessage);
-        const notice = apiError.status === 429 
-          ? `\n\n> ⚠️ *[Avengers Matrix Protocol: OpenAI API returned 429 (billing credits exhausted). Jarvis deployed the Avengers Neural Knowledge Base.]*`
-          : '';
-
-        const fullText = fallbackText + notice;
-
-        // Stream fallback text in realistic chunks for cinematic effect
-        const words = fullText.split(' ');
-        for (let i = 0; i < words.length; i++) {
-          const chunk = words[i] + (i === words.length - 1 ? '' : ' ');
-          res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
-          // Brief delay between word batches to simulate streaming
-          if (i % 3 === 0) {
-            await new Promise((r) => setTimeout(r, 20));
-          }
-        }
-
-        res.write('data: [DONE]\n\n');
-        return res.end();
+        const json = JSON.parse(line.slice(5));
+        const parts = json.candidates?.[0]?.content?.parts || [];
+        for (const p of parts) if (p.text && !p.thought) yield p.text;
+      } catch {
+        /* partial JSON line, ignore */
       }
-    } else {
-      // No key configured: stream from fallback matrix
-      const fallbackText = getFallbackResponse(lastMessage);
-      const words = fallbackText.split(' ');
-      for (let i = 0; i < words.length; i++) {
-        const chunk = words[i] + (i === words.length - 1 ? '' : ' ');
-        res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
-        if (i % 3 === 0) {
-          await new Promise((r) => setTimeout(r, 20));
-        }
+    }
+  }
+}
+
+function providerOrder() {
+  const available = [];
+  if (openai) available.push({ name: 'openai', run: streamOpenAI });
+  if (GEMINI_KEY) available.push({ name: 'gemini', run: streamGemini });
+  if (PREFERRED === 'gemini') available.reverse();
+  return available;
+}
+
+function userFacingError(err) {
+  const s = err.status;
+  if (s === 401 || s === 403) return 'The AI provider rejected the API key. The site owner needs to update it.';
+  if (s === 429) return 'The AI provider is out of quota or rate-limited right now. Try again shortly.';
+  if (s === 404) return 'The configured AI model was not found. The site owner needs to check the model name.';
+  if (s >= 500) return 'The AI provider is having problems. Try again in a moment.';
+  return 'Something went wrong while generating the answer.';
+}
+
+// ---------------------------------------------------------------------------
+// Routes
+// ---------------------------------------------------------------------------
+
+app.post('/api/chat', sameOrigin, rateLimit, async (req, res) => {
+  const problem = validateMessages(req.body);
+  if (problem) return res.status(400).json({ error: problem });
+
+  const providers = providerOrder();
+  if (providers.length === 0) {
+    return res.status(503).json({
+      error: 'No AI provider is configured. Add OPENAI_API_KEY or GEMINI_API_KEY to the server environment.',
+    });
+  }
+
+  const messages = req.body.messages
+    .slice(-LIMITS.maxMessages)
+    .map((m) => ({ role: m.role, content: m.content }));
+
+  const controller = new AbortController();
+  res.on('close', () => controller.abort());
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+
+  let lastError = null;
+  for (const provider of providers) {
+    let wroteAnything = false;
+    try {
+      for await (const text of provider.run(messages, controller.signal)) {
+        wroteAnything = true;
+        send({ content: text });
       }
       res.write('data: [DONE]\n\n');
       return res.end();
-    }
-  } catch (error) {
-    console.error('Chat endpoint error:', error);
-    if (!res.headersSent) {
-      res.status(500).json({ error: 'Avengers neural matrix error' });
-    } else {
-      res.write(`data: ${JSON.stringify({ error: 'Stream interrupted' })}\n\n`);
-      res.end();
+    } catch (err) {
+      if (controller.signal.aborted) return res.end();
+      lastError = err;
+      console.error(`[${provider.name}] ${err.status || ''} ${err.message}`, err.detail || '');
+      // Only fall through to the next provider if nothing was streamed yet.
+      if (wroteAnything) break;
     }
   }
+
+  send({ error: userFacingError(lastError || {}) });
+  res.end();
 });
 
-// Health check
 app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'online',
-    version: '1.0.0',
-    name: 'MARVEL AI',
-    apiKeyConfigured: Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY !== 'your_openai_api_key_here'),
-  });
+  res.json({ status: 'online', ready: providerOrder().length > 0 });
 });
 
-// Serve frontend
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(PORT, () => {
-  console.log(`\n🦸 MARVEL AI Server running on http://localhost:${PORT}`);
-  console.log(`🔑 API Key configured: ${process.env.OPENAI_API_KEY ? 'YES ✓' : 'NO ✗'}\n`);
+// Malformed JSON and other errors: never leak stack traces.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 500;
+  res.status(status >= 400 && status < 500 ? status : 500).json({ error: status < 500 ? 'Bad request' : 'Server error' });
 });
+
+if (require.main === module || process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Marvel AI running on http://localhost:${PORT}`);
+    console.log(`Providers: ${providerOrder().map((p) => p.name).join(', ') || 'none configured'}`);
+  });
+}
+
+module.exports = app;
