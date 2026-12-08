@@ -23,7 +23,9 @@ Open http://localhost:3000.
 
 ## API keys
 
-Set at least one of these, in `.env` locally or under **Project Settings → Environment Variables** on Vercel:
+On Vercel the site works with no key: it falls back to Vercel AI Gateway, which authenticates with the OIDC token Vercel attaches to every request, and uses `google/gemini-3-flash`. Gateway usage is billed to the Vercel team, and the free tier includes monthly credit.
+
+To use your own provider account instead, set one of these in `.env` locally or under **Project Settings → Environment Variables** on Vercel:
 
 | Variable | What it does |
 |---|---|
@@ -31,6 +33,8 @@ Set at least one of these, in `.env` locally or under **Project Settings → Env
 | `GEMINI_API_KEY` | Google Gemini key from https://aistudio.google.com/apikey. Has a free tier. |
 | `OPENAI_MODEL` | Optional. Defaults to `gpt-4o`. |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-2.5-flash`. |
+| `AI_GATEWAY_API_KEY` | Optional. Lets the AI Gateway fallback work outside Vercel, for example on your own machine. |
+| `GATEWAY_MODEL` | Optional. Defaults to `google/gemini-3-flash`. Any model ID from the AI Gateway catalogue works. |
 | `AI_PROVIDER` | Optional, `openai` or `gemini`: which one to try first when both keys are set. If the first one fails before sending any text, the server tries the other. |
 
 After changing a variable on Vercel, redeploy so the new value is used. The status label in the top bar reads "Online" when the server has a key and "No API key" when it does not.

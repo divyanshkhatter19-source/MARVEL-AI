@@ -24,6 +24,13 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 // Which provider to try first when both keys are set: "openai" or "gemini".
 const PREFERRED = (process.env.AI_PROVIDER || 'openai').toLowerCase();
 
+// Vercel AI Gateway: works with no key at all on Vercel, because each request
+// carries a short-lived OIDC token. AI_GATEWAY_API_KEY works anywhere.
+const GATEWAY_KEY = readKey('AI_GATEWAY_API_KEY');
+const GATEWAY_MODEL = process.env.GATEWAY_MODEL || 'google/gemini-3-flash';
+const gatewayToken = (req) =>
+  GATEWAY_KEY || req.get('x-vercel-oidc-token') || (process.env.VERCEL_OIDC_TOKEN || '').trim() || null;
+
 const openai = OPENAI_KEY ? new OpenAI({ apiKey: OPENAI_KEY }) : null;
 
 const LIMITS = {
@@ -133,10 +140,10 @@ function validateMessages(body) {
 // Providers. Each yields text chunks and throws an Error with .status on failure.
 // ---------------------------------------------------------------------------
 
-async function* streamOpenAI(messages, signal) {
-  const stream = await openai.chat.completions.create(
+async function* streamChatCompletions(client, model, messages, signal) {
+  const stream = await client.chat.completions.create(
     {
-      model: OPENAI_MODEL,
+      model,
       messages: [{ role: 'system', content: systemPrompt() }, ...messages],
       temperature: 0.7,
       max_completion_tokens: LIMITS.maxOutputTokens,
@@ -148,6 +155,13 @@ async function* streamOpenAI(messages, signal) {
     const delta = chunk.choices?.[0]?.delta?.content;
     if (delta) yield delta;
   }
+}
+
+const streamOpenAI = (messages, signal) => streamChatCompletions(openai, OPENAI_MODEL, messages, signal);
+
+function streamGateway(messages, signal, req) {
+  const client = new OpenAI({ apiKey: gatewayToken(req), baseURL: 'https://ai-gateway.vercel.sh/v1' });
+  return streamChatCompletions(client, GATEWAY_MODEL, messages, signal);
 }
 
 async function* streamGemini(messages, signal) {
@@ -195,11 +209,13 @@ async function* streamGemini(messages, signal) {
   }
 }
 
-function providerOrder() {
+function providerOrder(req) {
   const available = [];
   if (openai) available.push({ name: 'openai', run: streamOpenAI });
   if (GEMINI_KEY) available.push({ name: 'gemini', run: streamGemini });
   if (PREFERRED === 'gemini') available.reverse();
+  // Last resort, and the default on Vercel when no provider key is set.
+  if (gatewayToken(req)) available.push({ name: 'gateway', run: streamGateway });
   return available;
 }
 
@@ -220,10 +236,10 @@ app.post('/api/chat', sameOrigin, rateLimit, async (req, res) => {
   const problem = validateMessages(req.body);
   if (problem) return res.status(400).json({ error: problem });
 
-  const providers = providerOrder();
+  const providers = providerOrder(req);
   if (providers.length === 0) {
     return res.status(503).json({
-      error: 'No AI provider is configured. Add OPENAI_API_KEY or GEMINI_API_KEY to the server environment.',
+      error: 'No AI provider is configured. Add OPENAI_API_KEY, GEMINI_API_KEY or AI_GATEWAY_API_KEY to the server environment.',
     });
   }
 
@@ -245,7 +261,7 @@ app.post('/api/chat', sameOrigin, rateLimit, async (req, res) => {
   for (const provider of providers) {
     let wroteAnything = false;
     try {
-      for await (const text of provider.run(messages, controller.signal)) {
+      for await (const text of provider.run(messages, controller.signal, req)) {
         wroteAnything = true;
         send({ content: text });
       }
@@ -265,7 +281,7 @@ app.post('/api/chat', sameOrigin, rateLimit, async (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'online', ready: providerOrder().length > 0 });
+  res.json({ status: 'online', ready: providerOrder(req).length > 0 });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
@@ -284,7 +300,7 @@ app.use((err, req, res, next) => {
 if (require.main === module || process.env.VERCEL) {
   app.listen(PORT, () => {
     console.log(`Marvel AI running on http://localhost:${PORT}`);
-    console.log(`Providers: ${providerOrder().map((p) => p.name).join(', ') || 'none configured'}`);
+    console.log(`Providers: ${providerOrder({ get: () => null }).map((p) => p.name).join(', ') || 'none configured'}`);
   });
 }
 
